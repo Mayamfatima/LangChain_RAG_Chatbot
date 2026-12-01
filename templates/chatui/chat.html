@@ -1,0 +1,183 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KnowledgeDesk | RAG Assistant</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">K</div><div><strong>KnowledgeDesk</strong><span>DOCUMENT AI ASSISTANT</span></div></div>
+    <div class="side-section">
+      <p class="eyebrow">WORKSPACE</p>
+      <div class="nav-item active"><span>✦</span> Chat assistant</div>
+      <div class="nav-item"><span>▤</span> Knowledge base</div>
+    </div>
+    <div class="side-section files-section">
+      <div class="section-heading"><p class="eyebrow">YOUR DOCUMENTS</p><span class="file-count">{{ uploaded_files|length }}</span></div>
+      <div class="file-list">
+        {% for file in uploaded_files %}
+          <div class="file-item"><span class="file-icon">▧</span><span title="{{ file }}">{{ file }}</span></div>
+        {% empty %}
+          <p class="empty-files">No documents uploaded yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="status-dot"></div><span>Local knowledge workspace</span>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <div><span class="mobile-brand">KnowledgeDesk</span><span class="breadcrumb">Workspace <b>/</b> Chat assistant</span></div>
+      <div class="top-actions">
+        <span class="model-pill"><span class="green-dot"></span> RAG pipeline</span>
+        <form method="post" action="{% url 'clear_chat' %}">{% csrf_token %}<button class="clear-btn" type="submit">↺ Clear chat</button></form>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="welcome">
+        <div class="sparkle">✦</div>
+        <p class="eyebrow">YOUR DOCUMENTS, UNDERSTOOD</p>
+        <h1>Ask your knowledge base<span>.</span></h1>
+        <p class="welcome-copy">Upload your files and get clear, context-aware answers grounded in your documents.</p>
+      </div>
+
+      {% if messages %}
+      <div class="messages">
+        {% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
+      </div>
+      {% endif %}
+
+      <section class="upload-panel">
+        <div class="upload-copy"><div class="upload-icon">＋</div><div><strong>Add knowledge sources</strong><p>PDF, DOCX, TXT, XLSX or XLS · Maximum 15 MB per file</p></div></div>
+        <div class="upload-actions">
+          <form method="post" action="{% url 'upload_documents' %}" enctype="multipart/form-data" id="upload-form">
+            {% csrf_token %}
+            <input type="file" id="file-input" name="documents" multiple accept=".pdf,.docx,.txt,.xlsx,.xls" hidden>
+            <button class="secondary-btn" type="button" onclick="document.getElementById('file-input').click()">＋ Choose files</button>
+          </form>
+          <form method="post" action="{% url 'ingest_documents' %}">{% csrf_token %}<button class="primary-small" type="submit">↥ Index documents</button></form>
+        </div>
+        <div class="selected-files" id="selected-files"></div>
+      </section>
+
+      <section class="chat-panel">
+        <div class="chat-heading"><div><strong>Conversation</strong><p>Answers are generated from retrieved document context.</p></div><span class="secure-label">● GROUNDED RESPONSES</span></div>
+        <div class="chat-messages" id="chat-messages">
+          {% if history %}
+            {% for item in history %}
+              <div class="message-row {{ item.role }}">
+                <div class="avatar">{% if item.role == 'user' %}Y{% else %}✦{% endif %}</div>
+                <div class="message-body"><div class="message-label">{% if item.role == 'user' %}You{% else %}Assistant{% endif %}</div><div class="bubble">{{ item.content|linebreaksbr }}</div>
+                {% if item.sources %}<div class="sources">Sources: {% for source in item.sources %}<span>{{ source.file }}{% if source.location %} · {{ source.location }}{% endif %}</span>{% endfor %}</div>{% endif %}</div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="empty-state" id="empty-state"><div class="empty-symbol">✧</div><strong>What would you like to know?</strong><p>Try asking a question about one of your uploaded documents.</p><div class="suggestions"><button type="button" data-prompt="Summarize the uploaded documents.">Summarize my documents</button><button type="button" data-prompt="What are the key policies mentioned in these files?">Find key policies</button></div></div>
+          {% endif %}
+        </div>
+        <form class="composer" id="chat-form">
+          {% csrf_token %}
+          <textarea id="message-input" name="message" rows="1" placeholder="Ask a question about your documents..." required></textarea>
+          <button type="submit" id="send-btn" aria-label="Send message">↑</button>
+          <div class="composer-hint">AI can make mistakes. Verify important information in the original documents.</div>
+        </form>
+      </section>
+      <footer>Powered by LangChain · OpenAI embeddings · ChromaDB · Django</footer>
+    </section>
+  </main>
+</div>
+<script>
+const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+const input = document.getElementById('message-input');
+const chatMessages = document.getElementById('chat-messages');
+const chatForm = document.getElementById('chat-form');
+
+document.getElementById('file-input').addEventListener('change', function () {
+  const names = Array.from(this.files).map(f => f.name);
+  document.getElementById('selected-files').textContent = names.length ? names.join(' · ') : '';
+  if (names.length) document.getElementById('upload-form').submit();
+});
+
+document.querySelectorAll('[data-prompt]').forEach(button => {
+  button.addEventListener('click', () => { input.value = button.dataset.prompt; input.focus(); });
+});
+
+function addMessage(role, content, sources=[]) {
+  const row = document.createElement('div');
+  row.className = `message-row ${role}`;
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar';
+  avatar.textContent = role === 'user' ? 'Y' : '✦';
+  const body = document.createElement('div');
+  body.className = 'message-body';
+  const label = document.createElement('div');
+  label.className = 'message-label';
+  label.textContent = role === 'user' ? 'You' : 'Assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = content;
+  body.append(label, bubble);
+  if (sources.length) {
+    const sourceBox = document.createElement('div');
+    sourceBox.className = 'sources';
+    sourceBox.append(document.createTextNode('Sources: '));
+    sources.forEach(s => {
+      const tag = document.createElement('span');
+      tag.textContent = s.file + (s.location ? ' · ' + s.location : '');
+      sourceBox.append(tag);
+    });
+    body.append(sourceBox);
+  }
+  row.append(avatar, body);
+  chatMessages.append(row);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+chatForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = input.value.trim();
+  if (!message) return;
+  document.getElementById('empty-state')?.remove();
+  addMessage('user', message);
+  input.value = '';
+  const sendBtn = document.getElementById('send-btn');
+  sendBtn.disabled = true;
+  sendBtn.textContent = '…';
+  const loading = document.createElement('div');
+  loading.className = 'loading-line';
+  loading.textContent = 'Searching your documents and preparing an answer…';
+  chatMessages.append(loading);
+  try {
+    const body = new URLSearchParams();
+    body.set('message', message);
+    const response = await fetch("{% url 'send_message' %}", {
+      method: 'POST',
+      headers: {'X-CSRFToken': csrfToken, 'Content-Type': 'application/x-www-form-urlencoded'},
+      body
+    });
+    const data = await response.json();
+    loading.remove();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    addMessage('assistant', data.answer, data.sources || []);
+  } catch (error) {
+    loading.remove();
+    addMessage('assistant', error.message || 'Something went wrong.');
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = '↑';
+    input.focus();
+  }
+});
+input.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); chatForm.requestSubmit(); }
+});
+</script>
+</body>
+</html>

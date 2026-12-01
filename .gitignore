@@ -1,0 +1,37 @@
+# Environment and secrets
+.env
+.env.*
+
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*.log
+
+# Django generated files
+staticfiles/
+media/
+
+# ChromaDB generated database
+chroma_db/*
+
+# Uploaded documents
+data/*
+!data/pdf/.gitkeep
+!data/docx/.gitkeep
+!data/txt/.gitkeep
+!data/excel/.gitkeep
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
